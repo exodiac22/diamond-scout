@@ -17,16 +17,17 @@ const DAYFORCE_TEAMS: DayforceNamespace[] = [
 
 const BASE_URL = "https://jobs.dayforcehcm.com";
 const USER_AGENT =
-  "DiamondScout/1.0 (MLB job monitor; personal research tool)";
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
 interface DayforceJob {
   jobPostingId: number;
   jobTitle: string;
   jobDescription?: string;
-  locations?: Array<{
-    city?: string;
-    stateProvince?: string;
-    country?: string;
+  postingLocations?: Array<{
+    formattedAddress?: string;
+    cityName?: string;
+    stateCode?: string;
+    isoCountryCode?: string;
   }>;
   datePosted?: string;
 }
@@ -40,7 +41,7 @@ async function getCsrfToken(
   namespace: string,
   boardCode: string
 ): Promise<{ csrfToken: string; cookies: string }> {
-  const portalUrl = `${BASE_URL}/en-US/${namespace}/${boardCode}/jobs`;
+  const portalUrl = `${BASE_URL}/en-US/${namespace}/${boardCode}`;
 
   const response = await axios.get(portalUrl, {
     headers: { "User-Agent": USER_AGENT },
@@ -127,11 +128,14 @@ async function searchJobs(
 }
 
 function formatLocation(
-  locations?: DayforceJob["locations"]
+  locations?: DayforceJob["postingLocations"]
 ): string | null {
   if (!locations || locations.length === 0) return null;
   const loc = locations[0];
-  const parts = [loc.city, loc.stateProvince, loc.country].filter(Boolean);
+  if (loc.formattedAddress) {
+    return loc.formattedAddress.replace(/, USA$/, "");
+  }
+  const parts = [loc.cityName, loc.stateCode].filter(Boolean);
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
@@ -161,7 +165,7 @@ async function scrapeNamespace(
     source: "dayforce" as const,
     title: dj.jobTitle,
     organization: namespace.teamName,
-    location: formatLocation(dj.locations),
+    location: formatLocation(dj.postingLocations),
     careerLevel: null,
     description: dj.jobDescription ? stripHtml(dj.jobDescription) : null,
     url: `${BASE_URL}/en-US/${namespace.clientNamespace}/${namespace.jobBoardCode}/jobs/${dj.jobPostingId}`,

@@ -15,7 +15,7 @@ const CAREER_LEVEL_PARAMS = [
 ].join("&");
 
 const USER_AGENT =
-  "DiamondScout/1.0 (MLB job monitor; personal research tool)";
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
 const DELAY_MS = 3000;
 
@@ -32,38 +32,35 @@ async function scrapePage(url: string): Promise<RawJob[]> {
   const $ = cheerio.load(html);
   const jobs: RawJob[] = [];
 
-  $(".organization-portal__job-title, .browse-jobs-card, [class*='job-card'], a[href*='/baseball-jobs/']").each(
-    (_i, el) => {
-      const $el = $(el);
+  $(".organization-portal__job").each((_i, el) => {
+    const $job = $(el);
+    const $details = $job.find(".organization-portal__job-details");
 
-      const $link =
-        $el.is("a") ? $el : $el.find("a[href*='/baseball-jobs/']").first();
-      const href = $link.attr("href");
-      if (!href || !href.includes("/baseball-jobs/")) return;
+    const $titleLink = $details.find(".organization-portal__job-title a").first();
+    const href = $titleLink.attr("href");
+    if (!href) return;
 
-      const title = $link.text().trim();
-      if (!title) return;
+    const title = $titleLink.text().trim();
+    if (!title) return;
 
-      const idMatch = href.match(/-(\d+)$/);
-      const externalId = idMatch ? idMatch[1] : href;
+    const idMatch = href.match(/-(\d+)$/);
+    const externalId = idMatch ? idMatch[1] : href;
 
-      const $parent = $el.closest(".browse-jobs-card, [class*='job-card'], .organization-portal__job-details, li, tr");
-      const orgText = $parent.find("[class*='company'], [class*='organization'], [class*='team']").text().trim();
-      const locText = $parent.find("[class*='location'], [class*='city']").text().trim();
-      const levelText = $parent.find("[class*='level'], [class*='career']").text().trim();
+    const organization = $details.find(".organization-portal__job-category").text().trim() || null;
+    const location = $details.find(".organization-portal__job-location").text().trim() || null;
+    const careerLevel = $details.find(".organization-portal__job__career-level").text().trim() || null;
 
-      jobs.push({
-        externalId,
-        source: "teamworkonline",
-        title,
-        organization: orgText || null,
-        location: locText || null,
-        careerLevel: levelText || null,
-        description: null,
-        url: href.startsWith("http") ? href : `${BASE_URL}${href}`,
-      });
-    }
-  );
+    jobs.push({
+      externalId,
+      source: "teamworkonline",
+      title,
+      organization,
+      location,
+      careerLevel,
+      description: null,
+      url: href.startsWith("http") ? href : `${BASE_URL}${href}`,
+    });
+  });
 
   return jobs;
 }
@@ -139,16 +136,9 @@ export async function scrapeTeamWorkOnline(): Promise<ScrapeResult> {
       return true;
     });
 
-    const detailedJobs: RawJob[] = [];
-    for (const job of dedupedJobs) {
-      const detailed = await scrapeJobDetail(job);
-      detailedJobs.push(detailed);
-      await sleep(DELAY_MS);
-    }
-
     return {
       source: "teamworkonline",
-      jobs: detailedJobs,
+      jobs: dedupedJobs,
       error: null,
       durationMs: Date.now() - start,
     };
